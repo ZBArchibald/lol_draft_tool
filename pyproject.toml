@@ -13,6 +13,16 @@ dependencies = [
     "psycopg[binary]",
     "psycopg_pool",
     "fastapi[standard]",
+    "numpy",
+    "onnxruntime",
+]
+
+[project.optional-dependencies]
+# only needed by `ldt train-model`; the API serves the exported model with onnxruntime
+train = [
+    "torch",
+    "onnx",
+    "onnxscript",
 ]
 
 [project.scripts]
@@ -23,3 +33,12 @@ where = ["."]
 
 [tool.fastapi]
 entrypoint = "backend.main:app"
+
+# CPU-only torch: the default Linux wheels bundle multiple GB of CUDA libraries
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }

@@ -68,8 +68,16 @@ SCHEMA_STATEMENTS = (
         games_as_opponent INTEGER DEFAULT 0,
         PRIMARY KEY (champ_id, other_champ_id, patch)
     )
+    """,
+    # champ_ids[i] is the champion behind input index i of the onnx model
     """
-    
+    CREATE TABLE IF NOT EXISTS models (
+        trained_at TIMESTAMPTZ PRIMARY KEY DEFAULT now(),
+        onnx BYTEA NOT NULL,
+        champ_ids INTEGER[] NOT NULL,
+        metrics JSONB NOT NULL
+    )
+    """,
 )
 
 

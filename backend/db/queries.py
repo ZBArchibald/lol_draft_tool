@@ -1,4 +1,5 @@
 import psycopg
+from psycopg.types.json import Jsonb
 
 from backend.db.connection import db_connection
 
@@ -279,3 +280,67 @@ def get_champion_relationships_bulk(
             }
         return relationships
 
+
+def get_role_winrates() -> dict[tuple[int, str], tuple[int, int]]:
+    """Returns (champ_id, role) -> (wins, games) summed across all retained patches.
+    `role` is a raw Riot token."""
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT champ_id, role, SUM(wins), SUM(games) FROM champion_role_stats "
+            "GROUP BY champ_id, role"
+        )
+        return {(row[0], row[1]): (row[2], row[3]) for row in cursor.fetchall()}
+
+
+# model queries
+
+def get_training_matches() -> list[tuple[str, bool, list[int], list[int]]]:
+    """Returns (patch, blueside_win, blue champ_ids, red champ_ids) for every match with a
+    complete draft. Ordered so that a seeded train/test split is reproducible."""
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT patch, blueside_win, blue, red FROM (
+                SELECT match_id, patch, blueside_win,
+                    ARRAY[
+                        blueside_top_champ_id, blueside_jungle_champ_id, blueside_middle_champ_id,
+                        blueside_bottom_champ_id, blueside_support_champ_id
+                    ] AS blue,
+                    ARRAY[
+                        redside_top_champ_id, redside_jungle_champ_id, redside_middle_champ_id,
+                        redside_bottom_champ_id, redside_support_champ_id
+                    ] AS red
+                FROM matches
+            ) drafts
+            WHERE blueside_win IS NOT NULL
+            AND array_position(blue || red, NULL) IS NULL
+            ORDER BY match_id
+            """
+        )
+        return cursor.fetchall()
+
+
+def insert_model(onnx: bytes, champ_ids: list[int], metrics: dict) -> None:
+    """Stores a newly trained model and deletes all but the 10 newest."""
+    with db_connection() as conn:
+        conn.execute(
+            "INSERT INTO models (onnx, champ_ids, metrics) VALUES (%s, %s, %s)",
+            (onnx, champ_ids, Jsonb(metrics)),
+        )
+        conn.execute(
+            """
+            DELETE FROM models WHERE trained_at NOT IN (
+                SELECT trained_at FROM models ORDER BY trained_at DESC LIMIT 10
+            )
+            """
+        )
+
+
+def get_latest_model() -> tuple[bytes, list[int]] | None:
+    """Returns (onnx bytes, champ_ids in model input order), or None if no model is stored."""
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT onnx, champ_ids FROM models ORDER BY trained_at DESC LIMIT 1")
+        return cursor.fetchone()
