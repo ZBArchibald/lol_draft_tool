@@ -7,7 +7,7 @@ from backend.pipeline.ingest_and_process_matches import sync_all_ladder_matches
 from backend.pipeline.patch_maintenance import run_daily_maintenance
 from backend.pipeline.update_ladder import update_ladder
 
-USAGE = "usage: ldt {init-db,daily-maintenance,update-ladder,run-match-sync}"
+USAGE = "usage: ldt {init-db,daily-maintenance,update-ladder,run-match-sync,train-model}"
 
 
 def main() -> None:
@@ -30,6 +30,13 @@ def main() -> None:
 
         case "run-match-sync":
             sync_all_ladder_matches()
+
+        case "train-model":
+            # imported here because it needs torch, which only the `train` extra installs;
+            # the other commands have to work without it
+            from backend.ml.train import train_model
+
+            train_model()
 
         case _:
             # without this, a typo'd command would exit 0 having done nothing,
