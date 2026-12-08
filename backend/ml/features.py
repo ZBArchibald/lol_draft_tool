@@ -35,20 +35,26 @@ def matches_to_tensors(
     return blue, red, blue_win
 
 
+def assign_random_sides(
+    blue: Tensor, red: Tensor, blue_win: Tensor, generator: torch.Generator
+) -> tuple[Tensor, Tensor, Tensor]:
+    """Randomly makes blue or red team A in each game. Returns (team_a, team_b, a_win)."""
+    swap = torch.rand(len(blue), generator=generator) < 0.5
+    team_a = torch.where(swap[:, None], red, blue)
+    team_b = torch.where(swap[:, None], blue, red)
+    a_win = torch.where(swap, 1 - blue_win, blue_win)
+    return team_a, team_b, a_win
+
+
 def mask_to_draft_states(
     blue: Tensor, red: Tensor, blue_win: Tensor, nobody: int, generator: torch.Generator
 ) -> tuple[Tensor, Tensor, Tensor]:
     """Turns each finished game into a random moment of a draft: picks which side is team A,
     picks a draft state, and replaces the champions not yet drafted with `nobody`.
     Returns (team_a, team_b, a_win), shaped like the inputs."""
-    n = len(blue)
+    team_a, team_b, a_win = assign_random_sides(blue, red, blue_win, generator)
 
-    swap = torch.rand(n, generator=generator) < 0.5
-    team_a = torch.where(swap[:, None], red, blue)
-    team_b = torch.where(swap[:, None], blue, red)
-    a_win = torch.where(swap, 1 - blue_win, blue_win)
-
-    states = DRAFT_STATES[torch.randint(len(DRAFT_STATES), (n,), generator=generator)]
+    states = DRAFT_STATES[torch.randint(len(DRAFT_STATES), (len(blue),), generator=generator)]
     team_a = _keep_random(team_a, states[:, 0], nobody, generator)
     team_b = _keep_random(team_b, states[:, 1], nobody, generator)
     return team_a, team_b, a_win
